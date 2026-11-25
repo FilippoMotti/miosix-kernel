@@ -1,6 +1,6 @@
 /***************************************************************************
  *   Copyright (C) 2010-2024 by Terraneo Federico                          *
- *   Copyright (C) 2026 by Alain Carlucci                                  *
+ *   Copyright (C) 2026 by Motti Filippo                                   *
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
  *   it under the terms of the GNU General Public License as published by  *
@@ -25,43 +25,26 @@
  *   You should have received a copy of the GNU General Public License     *
  *   along with this program; if not, see <http://www.gnu.org/licenses/>   *
  ***************************************************************************/
-/*
-#include "board_settings.h"
-#include "interfaces/delays.h"
 
+#include "interfaces/delays.h"
+#include "arch/cpu/i686/interfaces-impl/hpet.h"
+#include "board_settings.h"
 namespace miosix {
 
-void delayMs(unsigned int mseconds)
-{
-    // Formula is SystemCoreClockInMhz*250
-    const unsigned int count=cpuFrequency/4000-1;
-    for(unsigned int i=0;i<mseconds;i++)
-    {
-        // This delay has been calibrated to take 1 millisecond
-        // It is written in assembler to be independent on compiler optimizations
-        asm volatile("    movs  r1, %0     \n"
-                     "    .align 2         \n" //4-byte aligned inner loop
-                     "1:  nop              \n" //Bring the loop time to 4 cycles
-                     "    subs  r1, r1, #1 \n"
-                     "    bpl   1b         \n"::"r"(count):"r1","cc");
-    }
+// Delay is made by polling the HPET, since we are dealing the nanoseconds
+void delayUs(unsigned int useconds) {
+  unsigned long long ticks =
+      (static_cast<unsigned long long>(useconds) * 1000000000ULL) /
+      HPETgetPeriod();
+  unsigned long long start = HPETRead();
+  while (HPETRead() - start < ticks)
+    asm volatile("pause" ::: "memory");
 }
 
-void delayUs(unsigned int useconds)
-{
-    if(useconds == 0) return;
-    useconds -= 1;
-    constexpr unsigned int factor=cpuFrequency/4000000;
-    // This delay has been calibrated to take x microseconds
-    // It is written in assembler to be independent on compiler optimizations
-    asm volatile("    movs  r1, %1    \n"
-                 "    mul   r1, r1, %0 \n"
-                 "    adds  r1, 32     \n"
-                 "    .align 2         \n" //4-byte aligned inner loop
-                 "1:  nop              \n" //Bring the loop time to 4 cycles
-                 "    subs  r1, r1, #1 \n"
-                 "    bpl   1b         \n"::"r"(useconds),"i"(factor):"r1","cc");
+// We stil poll the HPET even for milliseconds, since it is very precise
+// maybe some energy saving version exists...
+void delayMs(unsigned int mseconds) {
+  for (unsigned int i = 0; i < mseconds; i++)
+    delayUs(1000);
 }
-
-} //namespace miosix
-*/
+} // namespace miosix

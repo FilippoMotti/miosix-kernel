@@ -1,5 +1,6 @@
 /***************************************************************************
  *   Copyright (C) 2024 by Daniele Cattaneo                                *
+ *   Copyright (C) 2026 by Motti Filippo                                   *
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
  *   it under the terms of the GNU General Public License as published by  *
@@ -232,19 +233,6 @@ unsigned int osTimerGetFrequency() { return hpetFreq; }
 
 void IRQosTimerSetPreemption(unsigned int ns) noexcept {
   APICTimerSetPreemption(ns);
-}
-
-void delayMs(unsigned int mseconds) {
-  for (unsigned int i = 0; i < mseconds; i++)
-    delayUs(1000);
-}
-
-void delayUs(unsigned int useconds) {
-  unsigned long long ticks =
-      (static_cast<unsigned long long>(useconds) * 1000000000ULL) / periodFs;
-  unsigned long long start = HPETRead();
-  while (HPETRead() - start < ticks)
-    asm volatile("pause" ::: "memory");
 }
 
 } // namespace miosix
