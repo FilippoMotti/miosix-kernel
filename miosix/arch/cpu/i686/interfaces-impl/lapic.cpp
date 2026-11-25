@@ -1,7 +1,33 @@
-// lapic.cpp
+/***************************************************************************
+ *   Copyright (C) 2026 by Motti Filippo                                   *
+ *                                                                         *
+ *   This program is free software; you can redistribute it and/or modify  *
+ *   it under the terms of the GNU General Public License as published by  *
+ *   the Free Software Foundation; either version 2 of the License, or     *
+ *   (at your option) any later version.                                   *
+ *                                                                         *
+ *   This program is distributed in the hope that it will be useful,       *
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
+ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
+ *   GNU General Public License for more details.                          *
+ *                                                                         *
+ *   As a special exception, if other files instantiate templates or use   *
+ *   macros or inline functions from this file, or you compile this file   *
+ *   and link it with other works to produce a work based on this file,    *
+ *   this file does not by itself cause the resulting work to be covered   *
+ *   by the GNU General Public License. However the source code for this   *
+ *   file must still be made available in accordance with the GNU General  *
+ *   Public License. This exception does not invalidate any other reasons  *
+ *   why a work based on this file might be covered by the GNU General     *
+ *   Public License.                                                       *
+ *                                                                         *
+ *   You should have received a copy of the GNU General Public License     *
+ *   along with this program; if not, see <http://www.gnu.org/licenses/>   *
+ ***************************************************************************/
 #include "lapic.h"
 #include "hpet.h"
 #include "kernel/timeconversion.h"
+#include "mmu.h"
 #include "vga.cpp"
 
 namespace miosix {
@@ -17,6 +43,7 @@ uint32_t ticks_1ms;
 static CoarseTimeConversion ctc;
 int timer_vector;
 
+// Functions for reading and writing to the msr
 static inline uint64_t rdmsr(uint32_t msr) {
   uint32_t lo;
   uint32_t hi;
@@ -108,6 +135,9 @@ void initLAPIC() {
   apic_msr |= IA32_APIC_BASE_MSR_ENABLE;
   wrmsr(IA32_APIC_BASE_MSR, apic_msr);
 
+  // Mapping the address of the apic, so it can be used
+  map_page(apic_msr & 0xFFFFF000, apic_msr & 0xFFFFF000,
+           PAGE_FLAG_WRITE | 0x10);
   // Get apic base address
   lapic = (localAPICStruct *)(apic_msr & 0xFFFFF000);
   // The Task Priority Register (TPR) is a 32-bit register used to control the
@@ -135,6 +165,7 @@ void sendEOI() {
   lapic->eoi.reg = 0;
 }
 }
+// NOTE: Actually not used, but left here if needed
 void initLAPICTimerPIT(uint32_t timer_interrupt_vector) {
 
   if (!lapic)

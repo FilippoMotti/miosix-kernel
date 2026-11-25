@@ -1,6 +1,5 @@
 /***************************************************************************
- *   Copyright (C) 2018 by Filippi Nicole, Padalino Luca                   *
- *   Copyright (C) 2026 by Alain Carlucci, Terraneo Federico               *
+ *   Copyright (C) 2026 by Motti Filippo                                   *
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
  *   it under the terms of the GNU General Public License as published by  *
@@ -36,19 +35,6 @@
 
 // On x86 MMU is always present, we just need to enable it.
 namespace miosix {
-
-#define KBASE 0x80000000
-#define PAGE_FLAG_PRESENT (1 << 0)
-#define PAGE_FLAG_WRITE (1 << 1)
-#define PAGE_FLAG_PS (1 << 7)
-#define NUM_PAGE_FRAMES (1 << 20)
-#define PAGE_SIZE 0x1000
-#define NUM_PAGE_DIRS 512
-#define KERNEL_MALLOC 0x81400000
-#define KERNEL_HEAP_LIMIT 0xFEC00000
-#define REC_PAGEDIR ((uint32_t *)0xFFFFF000)
-#define REC_PAGETABLE(i) ((uint32_t *)(0xFFC00000 + ((i) << 12)))
-#define PAGE_FLAG_OWNER (1 << 9)
 
 static uint32_t heapSize;
 
@@ -283,10 +269,6 @@ void IRQenableMPU() {
   init_contiguous_ram_mapping(multiboot_addr);
 
   kmallocInit(KERNEL_HEAP_LIMIT - KERNEL_MALLOC);
-
-  map_page(0xFEE00000, 0xFEE00000, PAGE_FLAG_WRITE | 0x10);
-  map_page(0xFED00000, 0xFED00000, PAGE_FLAG_WRITE | 0x10);
-  map_page(0xFEC00000, 0xFEC00000, PAGE_FLAG_WRITE | 0x10);
 };
 
 } // namespace miosix

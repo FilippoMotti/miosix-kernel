@@ -1,4 +1,32 @@
+/***************************************************************************
+ *   Copyright (C) 2026 by Motti Filippo                                   *
+ *                                                                         *
+ *   This program is free software; you can redistribute it and/or modify  *
+ *   it under the terms of the GNU General Public License as published by  *
+ *   the Free Software Foundation; either version 2 of the License, or     *
+ *   (at your option) any later version.                                   *
+ *                                                                         *
+ *   This program is distributed in the hope that it will be useful,       *
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
+ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
+ *   GNU General Public License for more details.                          *
+ *                                                                         *
+ *   As a special exception, if other files instantiate templates or use   *
+ *   macros or inline functions from this file, or you compile this file   *
+ *   and link it with other works to produce a work based on this file,    *
+ *   this file does not by itself cause the resulting work to be covered   *
+ *   by the GNU General Public License. However the source code for this   *
+ *   file must still be made available in accordance with the GNU General  *
+ *   Public License. This exception does not invalidate any other reasons  *
+ *   why a work based on this file might be covered by the GNU General     *
+ *   Public License.                                                       *
+ *                                                                         *
+ *   You should have received a copy of the GNU General Public License     *
+ *   along with this program; if not, see <http://www.gnu.org/licenses/>   *
+ ***************************************************************************/
+
 #include "hpet.h"
+#include "mmu.h"
 #include <cstdint>
 
 namespace miosix {
@@ -58,6 +86,10 @@ void HPETEnableComparator(int number, int pin) {
   hpet->timer[number].config.lo = (static_cast<uint32_t>(pin) << 9) | (1 << 2);
 }
 void setupHPET() {
+
+  // #TODO: read real address from ACPI, since it isn't always the default
+  // Mapping the address
+  map_page(HPET_BASE, HPET_BASE, PAGE_FLAG_WRITE | 0x10);
 
   hpet = (HPETEntryStruct *)HPET_BASE;
   periodFs = hpet->capabilities.hi;
