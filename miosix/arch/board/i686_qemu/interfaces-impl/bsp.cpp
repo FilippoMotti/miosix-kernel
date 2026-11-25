@@ -1,6 +1,6 @@
 /***************************************************************************
  *   Copyright (C) 2012, 2013, 2014 by Terraneo Federico                   *
- *   Copyright (C) 2026 Alain Carlucci                                     *
+ *   Copyright (C) 2026 Motti Filippo                                      *
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
  *   it under the terms of the GNU General Public License as published by  *
@@ -53,28 +53,11 @@ namespace miosix {
 
 void IRQbspInit() {
 
-  // SystemCoreClockUpdate();
-  /*
-      //Enable all gpios
-      RCC->AHB2ENR1 |= RCC_AHB2ENR1_GPIOAEN | RCC_AHB2ENR1_GPIOBEN |
-                      RCC_AHB2ENR1_GPIOCEN | RCC_AHB2ENR1_GPIODEN |
-                      RCC_AHB2ENR1_GPIOHEN;
-
-      RCC->AHB2ENR1 |= RCC_AHB2ENR1_SRAM2EN
-                    | RCC_AHB2ENR1_SRAM3EN;
-
-      RCC->APB3ENR  |= RCC_APB3ENR_SYSCFGEN;
-
-      RCC_SYNC();
-      GPIOA->OSPEEDR=0xaaaaaaaa; //Default to 50MHz speed for all GPIOS
-      GPIOB->OSPEEDR=0xaaaaaaaa;
-      GPIOC->OSPEEDR=0xaaaaaaaa;
-      GPIOD->OSPEEDR=0xaaaaaaaa;*/
-
   // Initialize default serial
   // IRQsetDefaultConsole(intrusive_ref_ptr<Device>( new
   // I686Serial(defaultSerial, defaultSerialSpeed)));
 
+  // Initialize vga for video output
   IRQsetDefaultConsole(intrusive_ref_ptr<Device>(new VGAConsole()));
   asm volatile("cli" ::: "memory");
 }

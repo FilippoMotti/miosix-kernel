@@ -1,5 +1,6 @@
 /***************************************************************************
  *   Copyright (C) 2010-2024 by Terraneo Federico                          *
+ *   Copyright (C) 2026 by Motti Filippo                                   *
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
  *   it under the terms of the GNU General Public License as published by  *
@@ -57,12 +58,6 @@ static IRQStack IRQStacks[CPU_NUM_CORES];
 unsigned int IRQStackTops[CPU_NUM_CORES];
 
 static void unexpectedInterrupt(void *);
-
-//
-// Code to build the interrupt table in FLASH and interrupt forwarding table in
-// RAM
-//
-
 /**
  * \internal
  * on x86 we have 256 slots for interrupts, but the first 32 are fixed for the
@@ -90,6 +85,8 @@ struct IrqForwardingEntry {
 /// \internal Table of run-time registered interrupt handlers and args
 static IrqForwardingEntry irqForwardingTable[numInterrupts];
 
+// Initialize stack for IRQ stack by filling it with canary and watermark as the
+// normal miosix stack
 void IRQinitIRQStack(unsigned int core) {
   unsigned int *p = reinterpret_cast<unsigned int *>(IRQStacks[core].stack);
   unsigned int words = IRQ_STACK_SIZE / sizeof(unsigned int);
@@ -100,6 +97,7 @@ void IRQinitIRQStack(unsigned int core) {
       reinterpret_cast<unsigned int>(IRQStacks[core].stack) + IRQ_STACK_SIZE;
 }
 
+// Stack check for the IRQ stack, same as the normal miosix stack
 extern "C" void IRQStackCheck() {
   const unsigned int *p = reinterpret_cast<const unsigned int *>(
       IRQStacks[getCurrentCoreId()].stack);

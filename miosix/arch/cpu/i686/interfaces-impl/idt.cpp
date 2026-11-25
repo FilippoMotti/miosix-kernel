@@ -1,3 +1,29 @@
+/***************************************************************************
+ *   Copyright (C) 2026 by Motti Filippo                                   *
+ *                                                                         *
+ *   This program is free software; you can redistribute it and/or modify  *
+ *   it under the terms of the GNU General Public License as published by  *
+ *   the Free Software Foundation; either version 2 of the License, or     *
+ *   (at your option) any later version.                                   *
+ *                                                                         *
+ *   This program is distributed in the hope that it will be useful,       *
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty of        *
+ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the         *
+ *   GNU General Public License for more details.                          *
+ *                                                                         *
+ *   As a special exception, if other files instantiate templates or use   *
+ *   macros or inline functions from this file, or you compile this file   *
+ *   and link it with other works to produce a work based on this file,    *
+ *   this file does not by itself cause the resulting work to be covered   *
+ *   by the GNU General Public License. However the source code for this   *
+ *   file must still be made available in accordance with the GNU General  *
+ *   Public License. This exception does not invalidate any other reasons  *
+ *   why a work based on this file might be covered by the GNU General     *
+ *   Public License.                                                       *
+ *                                                                         *
+ *   You should have received a copy of the GNU General Public License     *
+ *   along with this program; if not, see <http://www.gnu.org/licenses/>   *
+ ***************************************************************************/
 #pragma once
 #include "idt.h"
 #include "interfaces/poweroff.h"
@@ -47,7 +73,11 @@ void initIDT() {
 
   memset(&IDTEntries, 0, sizeof(IDTEntryStruct) * 256); // Zeroing all the bytes
 
-  setIDTGate(0, (uint32_t)isr0, 0x08, 0x8E);
+  // Loading all the 32 ISRs and the needed IRQs
+  // each one has its own function, defined via a macro in the assembly file,
+  // that calls respectively the ISR or the IRQ common stub (except for the ones
+  // that need a specific handling)
+  //
   // 0x8E = 1000 1110
   // from left to right: 1st bit: P bit (must be 1)
   // 2nd and 3rd bit: DPL
@@ -56,7 +86,7 @@ void initIDT() {
   //
   // 0x08 represent the code segment defined in the GDT (in this case as Kernel
   // Code Segment)
-
+  setIDTGate(0, (uint32_t)isr0, 0x08, 0x8E);
   setIDTGate(1, (uint32_t)isr1, 0x08, 0x8E);
   setIDTGate(2, (uint32_t)isr2, 0x08, 0x8E);
   setIDTGate(3, (uint32_t)isr3, 0x08, 0x8E);
@@ -96,6 +126,7 @@ void initIDT() {
   setIDTGate(36, (uint32_t)irq4, 0x08, 0x8E);
   setIDTGate(37, (uint32_t)irq5, 0x08, 0x8E);
   setIDTGate(38, (uint32_t)irq6, 0x08, 0x8E);
+  // specific handling for spourious PIC master
   setIDTGate(39, (uint32_t)isr_spurious_master, 0x08, 0x8E);
   setIDTGate(40, (uint32_t)irq8, 0x08, 0x8E);
   setIDTGate(41, (uint32_t)irq9, 0x08, 0x8E);
@@ -104,6 +135,7 @@ void initIDT() {
   setIDTGate(44, (uint32_t)irq12, 0x08, 0x8E);
   setIDTGate(45, (uint32_t)irq13, 0x08, 0x8E);
   setIDTGate(46, (uint32_t)irq14, 0x08, 0x8E);
+  // specific handling for spourious PIC slave
   setIDTGate(47, (uint32_t)isr_spurious_slave, 0x08, 0x8E);
 
   // interrupt for calling the scheduler

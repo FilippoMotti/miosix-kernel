@@ -1,3 +1,8 @@
+/*
+ * Linker script for i686 Qemu
+ * For compiling Miosix.
+ * Allocates all RAM for the kernel and kernelspace application, no process pool
+ */
 ENTRY(_start)
 
 SECTIONS
@@ -11,12 +16,6 @@ SECTIONS
     }
 
     . += 0x80000000;
-
-    .bootstrap_tables ALIGN(4K) : AT(ADDR(.bootstrap_tables) - 0x80000000)
-    {
-        *(.bootstrap_tables)
-    }
-
     .text ALIGN(4K) : AT(ADDR(.text) - 0x80000000)
     {
         _text = .;
@@ -32,6 +31,7 @@ SECTIONS
         *(.rodata.*)
     }
 
+    /* Frame needed for c++ unwind*/
     .eh_frame_hdr ALIGN(4K) : AT(ADDR(.eh_frame_hdr) - 0x80000000)
     {
         _EH_FRAME_HDR = .;
