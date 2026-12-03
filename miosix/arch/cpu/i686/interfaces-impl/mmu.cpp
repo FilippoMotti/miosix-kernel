@@ -32,6 +32,7 @@
 #include "multiboot2.h"
 #include "stdint.h"
 #include "string.h"
+#include <cstdint>
 
 // On x86 MMU is always present, we just need to enable it.
 namespace miosix {
@@ -53,6 +54,9 @@ static inline void setFree(uint32_t frame) {
   physicalMemoryBitmap[frame / 8] &= ~(1 << (frame % 8));
 }
 
+static inline bool isUsed(uint32_t frame) {
+  return physicalMemoryBitmap[frame / 8] >> (frame % 8) & 1;
+}
 extern "C" uint32_t initial_page_dir[];
 extern "C" char _heap_end[];
 
@@ -80,6 +84,28 @@ uint32_t pmmAllocPageFrame() {
   }
   return 0;
 }
+// Allocate a number of frames contiguously (useful for DMA), with the upper
+// limit of maxFrameExclusive
+uint32_t pmmAllocPageFrameContiguous(uint32_t count, uint32_t alignFrames,
+                                     uint32_t maxFrameExclusive) {
+  if (count == 0 || alignFrames == 0)
+    return 1;
+  uint32_t limit =
+      maxFrameExclusive < pageFrameEnd ? maxFrameExclusive : pageFrameEnd;
+  for (uint32_t frame =
+           (pageFrameStart + alignFrames - 1) / alignFrames * alignFrames;
+       frame + count <= limit; frame += alignFrames) {
+    uint32_t n = 0;
+    while (n < count && !isUsed(frame + n))
+      n++;
+    if (n == count) {
+      for (uint32_t i = 0; i < count; i++)
+        setUsed(frame + i);
+      return frame * PAGE_SIZE;
+    }
+  }
+  return 0;
+}
 void pmmFree(uint32_t phys) {
   if (!phys)
     return;
@@ -89,6 +115,10 @@ void pmmFree(uint32_t phys) {
     if (frame < pageFrameStart)
       pageFrameStart = frame;
   }
+}
+void pmmFreeContiguous(uint32_t phys, uint32_t count) {
+  for (uint32_t i = 0; i < count; i++)
+    pmmFree(phys + i * PAGE_SIZE);
 }
 // Set used a specific range of frames, this is used for case when specific
 // address are needed

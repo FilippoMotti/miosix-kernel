@@ -44,7 +44,7 @@ namespace miosix {
 #define PAGE_SIZE 0x1000
 #define NUM_PAGE_DIRS 512
 #define KERNEL_MALLOC 0x81400000
-#define KERNEL_HEAP_LIMIT 0xFEC00000
+#define KERNEL_HEAP_LIMIT 0xFE000000
 #define REC_PAGEDIR ((uint32_t *)0xFFFFF000)
 #define REC_PAGETABLE(i) ((uint32_t *)(0xFFC00000 + ((i) << 12)))
 #define PAGE_FLAG_OWNER (1 << 9)
@@ -52,4 +52,7 @@ void IRQenableMPU();
 void setMultibootInfo(uint32_t addr);
 bool map_page(uint32_t virtual_addr, uint32_t physical_addr, uint32_t flags);
 uint32_t unmap_page(uint32_t virtual_addr);
+uint32_t pmmAllocPageFrameContiguous(uint32_t count, uint32_t alignFrames,
+                                     uint32_t maxFrameExclusive);
+void pmmFreeContiguous(uint32_t phys, uint32_t count);
 } // namespace miosix
