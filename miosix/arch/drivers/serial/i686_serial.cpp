@@ -36,9 +36,7 @@
 #include <errno.h>
 #include <termios.h>
 
-using namespace miosix;
-
-namespace {
+namespace miosix {
 
 #define COM1 0x3F8
 #define COM2 0x2F8
@@ -72,8 +70,6 @@ inline unsigned char inb(unsigned short p) {
   asm volatile("inb %1,%0" : "=a"(v) : "Nd"(p));
   return v;
 }
-
-} // anonymous namespace
 
 //
 // class I686Serial
@@ -252,3 +248,4 @@ I686Serial::~I686Serial() {
   setMaskIOAPIC(irqn, true);
   IRQunregisterIrq(dLock, irqn, &I686Serial::IRQhandleInterrupt, this);
 }
+} // namespace miosix
