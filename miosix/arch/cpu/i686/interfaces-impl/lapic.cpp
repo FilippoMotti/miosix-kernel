@@ -114,15 +114,15 @@ void APICSendIPI(uint32_t apicId, uint32_t vector) {
 }
 
 void initLAPIC() {
-  // Relocate pic to 0x20 and 0x28
+  // Relocate pic to 0x30 and 0x38
   // set it up and then mask all
   // this is done for cases in which the pic emits a signal before being masked,
   // then when we enable interrupts the pic will have a spurious interrupt
   // causing an isr15
   outb(0x20, 0x11);
   outb(0xA0, 0x11); // starts the initialization sequence (in cascade mode)
-  outb(0x21, 0x20);
-  outb(0xA1, 0x28); // ICW2: Master (and slave) PIC vector offset
+  outb(0x21, 0x30);
+  outb(0xA1, 0x38); // ICW2: Master (and slave) PIC vector offset
   outb(0x21, 0x04);
   outb(0xA1, 0x02); // ICW3: tell Master PIC that there is a slave PIC at IRQ2
   outb(0x21, 0x01); // ICW3: tell Slave PIC its cascade identity
