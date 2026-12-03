@@ -18,6 +18,7 @@ $(CPU_INC)/interfaces-impl/gdt_asm.s				   \
 $(CPU_INC)/interfaces-impl/idt_asm.s				   \
 $(CPU_INC)/interfaces-impl/cache.cpp				   \
 $(CPU_INC)/interfaces-impl/cpu.cpp				   \
+$(CPU_INC)/interfaces-impl/dma.cpp				   \
 $(CPU_INC)/interfaces-impl/eh_frames.cpp				   \
 $(CPU_INC)/interfaces-impl/gdt.cpp				   \
 $(CPU_INC)/interfaces-impl/hpet.cpp				   \
@@ -26,9 +27,11 @@ $(CPU_INC)/interfaces-impl/interrupts.cpp			   \
 $(CPU_INC)/interfaces-impl/ioapic.cpp				   \
 $(CPU_INC)/interfaces-impl/lapic.cpp				   \
 $(CPU_INC)/interfaces-impl/mmu.cpp				   \
+$(CPU_INC)/interfaces-impl/pci.cpp				   \
 $(CPU_INC)/interfaces-impl/userspace.cpp			   \
 $(CPU_INC)/interfaces-impl/vga.cpp			   \
 arch/drivers/os_timer/i686_os_timer.cpp				  \
+arch/drivers/i686_ata.cpp				  \
 arch/drivers/gpio/i686_gpio.cpp					 \
 arch/drivers/serial/i686_serial.cpp					 \
 arch/drivers/serial/i686_vga.cpp					 \
