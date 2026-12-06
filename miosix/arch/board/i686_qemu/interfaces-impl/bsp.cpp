@@ -32,6 +32,7 @@
  ************************************************************************/
 
 #include "interfaces/bsp.h"
+#include "arch/drivers/serial/i686_ps2.h"
 #include "board_settings.h"
 #include "filesystem/console/console_device.h"
 #include "filesystem/file_access.h"
@@ -92,6 +93,7 @@ void shutdown() {
   FilesystemManager::instance().umountAll();
 #endif // WITH_FILESYSTEM
 
+  // #TODO: Needs ACPI for shutdown
   FastGlobalIrqLock::lock();
   for (;;)
     ;

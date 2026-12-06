@@ -357,8 +357,8 @@ void ataInit() {
   GlobalIrqLock lock;
   enableIrqIOAPIC(14, 0x2E, 0);
   enableIrqIOAPIC(15, 0x2F, 0);
-  IRQregisterIrq(lock, 14, isrAtaPrimary, nullptr);
-  IRQregisterIrq(lock, 15, isrAtaSecondary, nullptr);
+  IRQregisterIrq(lock, 14, irqAtaPrimary, nullptr);
+  IRQregisterIrq(lock, 15, irqAtaSecondary, nullptr);
 }
 
 } // namespace miosix
