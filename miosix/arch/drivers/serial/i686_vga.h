@@ -31,6 +31,8 @@
 #include "interfaces/arch_registers.h"
 #include "kernel/queue.h"
 #include "kernel/sync.h"
+#include "stdint.h"
+#include <type_traits>
 
 namespace miosix {
 
@@ -58,6 +60,7 @@ public:
   int ioctl(int cmd, void *arg);
 
 private:
+  void IRQKeyboardHandler() noexcept;
   void print(char c);
   void scrollUp();
   void updateCursor();
@@ -70,6 +73,24 @@ private:
   volatile unsigned short *const vga;
   int line = 0, column = 0;
   KernelMutex mutex;
+
+  KernelMutex txMutex; ///< Mutex locked during transmission
+  KernelMutex rxMutex; ///< Mutex locked during reception
+  /// Semaphore flagged when the hardware TX FIFO is ready to receive bytes
+  Semaphore txLowWaterFlag;
+  /// Software queue used for buffering bytes from the hardware RX FIFO
+  DynUnsyncQueue<char> rxQueue;
+
+  Thread *rxWaiting; ///< Thread waiting for rx, or 0
+  bool capsOn = false;
+  bool capsLock = false;
+  bool extended = false;
+  int pauseSkip = 0;
+  bool lshift = false;
+  bool rshift = false;
+  bool ctrl = false;
+  bool alt = false;
+  bool altGr = false;
 };
 
 } // namespace miosix

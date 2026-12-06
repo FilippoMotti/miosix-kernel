@@ -46,6 +46,13 @@ void print(char s) {
   case '\r':
     column = 0;
     break;
+  case '\b':
+    if (column == 0 && line != 0) {
+      line--;
+      column = WIDTH;
+    }
+    vga[line * WIDTH + (--column)] = ' ' | currenctColor;
+    break;
   case '\t': {
     if (column == WIDTH) {
       newLine();
