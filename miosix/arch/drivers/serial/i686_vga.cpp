@@ -26,8 +26,11 @@
  ***************************************************************************/
 
 #include "i686_vga.h"
+#include "arch/cpu/i686/font8x8_basic.h"
 #include "arch/cpu/i686/interfaces-impl/ioapic.h"
 #include "arch/cpu/i686/interfaces-impl/lapic.h"
+#include "arch/cpu/i686/interfaces-impl/mmu.h"
+#include "arch/cpu/i686/interfaces-impl/multiboot2.h"
 #include "filesystem/ioctl.h"
 #include "interfaces/interrupts.h"
 #include "kernel/thread.h"
@@ -38,13 +41,12 @@
 #include <termios.h>
 
 namespace miosix {
-#define COLOR8_BLACK 0
-#define COLOR8_LIGHT_GREY 7
+#define KBASE 0x80000000
 
-#define WIDTH 80
-#define HEIGHT 25
 #define QUEUE_CAPACITY 128
 
+#define FONT_W 8
+#define FONT_H 8
 /* Codepage 437 (VGA text mode) */
 #define C_AGRAVE 0x85 /* à */
 #define C_EGRAVE 0x8A /* è */
@@ -58,16 +60,6 @@ namespace miosix {
 #define C_SECT 0x15   /* § */
 
 #define KEYMAP_SIZE 0x3A /* scancode 0x00..0x39 */
-
-static inline void outb(uint16_t port, uint8_t val) {
-  __asm__ volatile("outb %0, %1" : : "a"(val), "Nd"(port) : "memory");
-}
-
-static inline uint8_t inb(uint16_t port) {
-  uint8_t ret;
-  __asm__ volatile("inb %1, %0" : "=a"(ret) : "Nd"(port) : "memory");
-  return ret;
-}
 
 // Scan code set 1, italian keyboard
 static const uint8_t lowercase[KEYMAP_SIZE] = {
@@ -105,10 +97,6 @@ static const uint8_t uppercase[KEYMAP_SIZE] = {
     /*37*/ '*',
     /*38*/ 0,
     /*39*/ ' '};
-struct ExtKey {
-  uint8_t code;
-  const char *seq;
-};
 
 // This is a series of codes that are sent as two codes: they are all in the
 // form 0xE0, 0xXX(where XX is the number in this array)
@@ -124,17 +112,478 @@ static const ExtKey extKeys[] = {
     {0x1C, "\n"},      // Numpad enter
     {0x35, "/"},       // Numpad "/"
 };
-VGAConsole::VGAConsole()
-    : Device(Device::TTY), rxQueue(QUEUE_CAPACITY),
-      vga(reinterpret_cast<volatile unsigned short *>(0x800B8000)) {
-  defaultColor = (COLOR8_LIGHT_GREY << 8) | (COLOR8_BLACK << 12);
-  currenctColor = defaultColor;
-  Reset();
 
+static inline const char *translateExtended(uint8_t scanCode) {
+  for (const ExtKey &k : extKeys)
+    if (k.code == scanCode)
+      return k.seq;
+  return nullptr;
+}
+static inline uint8_t altGrChar(uint8_t scanCode, bool shift) {
+  switch (scanCode) {
+  case 0x0C:
+    return '`';
+  case 0x0D:
+    return '~';
+  case 0x1A:
+    return shift ? '{' : '[';
+  case 0x1B:
+    return shift ? '}' : ']';
+  case 0x27:
+    return '@';
+  case 0x28:
+    return '#';
+  }
+  return 0;
+}
+
+static inline void outb(uint16_t port, uint8_t val) {
+  __asm__ volatile("outb %0, %1" : : "a"(val), "Nd"(port) : "memory");
+}
+
+static inline uint8_t inb(uint16_t port) {
+  uint8_t ret;
+  __asm__ volatile("inb %1, %0" : "=a"(ret) : "Nd"(port) : "memory");
+  return ret;
+}
+
+VGAConsole::VGAConsole(uint32_t multiboot_addr)
+    : Device(Device::TTY), rxQueue(QUEUE_CAPACITY) {
+  videoSetup(multiboot_addr + KBASE);
   GlobalIrqLock dLock;
   IRQregisterIrq(dLock, 1, &VGAConsole::IRQKeyboardHandler, this);
   enableIrqIOAPIC(1, 33, APICGetID());
   setMaskIOAPIC(1, false);
+}
+
+int VGAConsole::videoSetup(uint32_t multiboot_addr) {
+  uint32_t total_size = *(uint32_t *)multiboot_addr;
+  uint32_t end_addr = multiboot_addr + total_size;
+
+  struct multiboot_tag *tag = (struct multiboot_tag *)(multiboot_addr + 8);
+  struct multiboot_tag_framebuffer *framebuffer_tag = nullptr;
+
+  // Find tag framebuffer
+  while ((uint32_t)tag < end_addr && tag->type != MULTIBOOT_TAG_TYPE_END) {
+    if (tag->type == MULTIBOOT_TAG_TYPE_FRAMEBUFFER) {
+      framebuffer_tag = (struct multiboot_tag_framebuffer *)tag;
+      // check if is rgb frambuffer
+      if (framebuffer_tag->common.framebuffer_type !=
+          MULTIBOOT_FRAMEBUFFER_TYPE_RGB)
+        return -1;
+      if (framebuffer_tag->common.framebuffer_addr >> 32)
+        return -2;
+      // save tag information
+      fb.addr = (uint8_t *)(uint32_t)framebuffer_tag->common.framebuffer_addr;
+      fb.pitch = framebuffer_tag->common.framebuffer_pitch;
+      fb.width = framebuffer_tag->common.framebuffer_width;
+      fb.height = framebuffer_tag->common.framebuffer_height;
+      fb.bpp = framebuffer_tag->common.framebuffer_bpp;
+      fb.rpos = framebuffer_tag->framebuffer_red_field_position;
+      fb.rsize = framebuffer_tag->framebuffer_red_mask_size;
+      fb.gpos = framebuffer_tag->framebuffer_green_field_position;
+      fb.gsize = framebuffer_tag->framebuffer_green_mask_size;
+      fb.bpos = framebuffer_tag->framebuffer_blue_field_position;
+      fb.bsize = framebuffer_tag->framebuffer_blue_mask_size;
+      // map all the pages of the linear frame buffer
+      uint32_t start = (uint32_t)framebuffer_tag->common.framebuffer_addr;
+      uint32_t end = (uint32_t)(fb.addr + fb.pitch * fb.height + 0xFFF);
+      for (uint32_t a = start; a < end; a += 0x1000)
+        map_page(a, a, 0x10);
+      break;
+    }
+
+    // Align the size to 8 bytes.
+    uint32_t tag_size = tag->size;
+    if ((tag_size % 8) != 0)
+      tag_size += (8 - tag_size % 8);
+
+    tag = (struct multiboot_tag *)((uint32_t)tag + tag_size);
+  }
+
+  if (!framebuffer_tag)
+    return -3;
+  // determine the sizes of a line, a column
+  column = fb.width / FONT_W;
+  row = fb.height / FONT_H;
+  cursor_x = cursor_y = 0;
+  pixelwidth = fb.bpp / 8;
+  fg_color = fb_color(0xFF, 0xFF, 0xFF);
+  bg_color = fb_color(0x00, 0x00, 0x00);
+  switch (fb.bpp) {
+  case 32:
+    fb_fillrect32(0, 0, fb.width, fb.height, bg_color);
+    break;
+  case 24:
+    fb_fillrect24(0, 0, fb.width, fb.height, bg_color);
+    break;
+  case 16:
+    fb_fillrect16(0, 0, fb.width, fb.height, bg_color);
+    break;
+  }
+  return 0;
+}
+inline uint32_t VGAConsole::fb_color(uint8_t r, uint8_t g, uint8_t b) {
+  return ((uint32_t)(r >> (8 - fb.rsize)) << fb.rpos) |
+         ((uint32_t)(g >> (8 - fb.gsize)) << fb.gpos) |
+         ((uint32_t)(b >> (8 - fb.bsize)) << fb.bpos);
+}
+
+inline void VGAConsole::fb_putpixel(uint32_t x, uint32_t y, uint32_t color) {
+  uint8_t *pixel = fb.addr + y * fb.pitch + x * pixelwidth;
+  // switch based on how many bits per pixel is configured the vga
+  switch (fb.bpp) {
+  case 32:
+    *(volatile uint32_t *)pixel = color;
+    break;
+  case 24:
+    pixel[0] = color & 255;
+    pixel[1] = (color >> 8) & 255;
+    pixel[2] = (color >> 16) & 255;
+    break;
+  case 16:
+    *(volatile uint16_t *)pixel = color;
+    break;
+  }
+}
+
+void VGAConsole::fb_fillrect32(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
+                               uint32_t color) {
+  if (x >= fb.width || y >= fb.height)
+    return;
+
+  if (w > fb.width - x)
+    w = fb.width - x;
+
+  if (h > fb.height - y)
+    h = fb.height - y;
+
+  uint8_t *screen = fb.addr + y * fb.pitch + x * pixelwidth;
+
+  // Optimizing the putpixel calls
+  for (uint32_t i = 0; i < h; i++) {
+    for (uint32_t j = 0; j < w; j++) {
+      *(volatile uint32_t *)(screen + j * pixelwidth) = color;
+    }
+    screen += fb.pitch;
+  }
+}
+void VGAConsole::fb_fillrect24(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
+                               uint32_t color) {
+  if (x >= fb.width || y >= fb.height)
+    return;
+
+  if (w > fb.width - x)
+    w = fb.width - x;
+
+  if (h > fb.height - y)
+    h = fb.height - y;
+
+  uint8_t *screen = fb.addr + y * fb.pitch + x * pixelwidth;
+
+  uint8_t red = color & 255;
+  uint8_t green = (color >> 8) & 255;
+  uint8_t blue = (color >> 16) & 255;
+
+  // Optimizing the putpixel calls
+  for (uint32_t i = 0; i < h; i++) {
+    for (uint32_t j = 0; j < w; j++) {
+      screen[j * pixelwidth] = red;
+      screen[j * pixelwidth + 1] = green;
+      screen[j * pixelwidth + 2] = blue;
+    }
+    screen += fb.pitch;
+  }
+}
+
+void VGAConsole::fb_fillrect16(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
+                               uint32_t color) {
+  if (x >= fb.width || y >= fb.height)
+    return;
+
+  if (w > fb.width - x)
+    w = fb.width - x;
+
+  if (h > fb.height - y)
+    h = fb.height - y;
+
+  uint8_t *screen = fb.addr + y * fb.pitch + x * pixelwidth;
+
+  // Optimizing the putpixel calls
+  for (uint32_t i = 0; i < h; i++) {
+    for (uint32_t j = 0; j < w; j++) {
+      *(volatile uint16_t *)(screen + j * pixelwidth) = (uint16_t)color;
+    }
+  }
+  screen += fb.pitch;
+}
+
+void VGAConsole::fb_draw_char32(uint32_t character, uint32_t x, uint32_t y,
+                                uint32_t fg, uint32_t bg) {
+  if (x >= fb.width || y >= fb.height)
+    return;
+
+  uint32_t w = FONT_W;
+  if (FONT_W > fb.width - x)
+    w = fb.width - x;
+
+  uint32_t h = FONT_H;
+  if (FONT_H > fb.height - y)
+    h = fb.height - y;
+
+  // because we use ascii font
+  if (character >= 128)
+    character = '?';
+
+  uint8_t *screen = fb.addr + y * fb.pitch + x * pixelwidth;
+  const uint8_t *c = (const uint8_t *)font8x8_basic[character];
+
+  for (uint32_t i = 0; i < h; i++) {
+    uint8_t bits = c[i];
+    for (uint32_t j = 0; j < w; j++) {
+      // the font is LSB
+      uint32_t color = (bits & (1 << j)) ? fg : bg;
+      *(volatile uint32_t *)(screen + j * pixelwidth) = color;
+    }
+    screen += fb.pitch;
+  }
+}
+void VGAConsole::fb_draw_char24(uint32_t character, uint32_t x, uint32_t y,
+                                uint32_t fg, uint32_t bg) {
+
+  if (x >= fb.width || y >= fb.height)
+    return;
+
+  uint32_t w = FONT_W;
+  if (FONT_W > fb.width - x)
+    w = fb.width - x;
+
+  uint32_t h = FONT_H;
+  if (FONT_H > fb.height - y)
+    h = fb.height - y;
+  // because we use ascii font
+  if (character >= 128)
+    character = '?';
+
+  uint8_t *screen = fb.addr + y * fb.pitch + x * pixelwidth;
+
+  const uint8_t *c = (const uint8_t *)font8x8_basic[character];
+
+  for (uint32_t i = 0; i < h; i++) {
+    uint8_t bits = c[i];
+    for (uint32_t j = 0; j < w; j++) {
+      // the font is LSB
+      uint32_t color = (bits & (1 << j)) ? fg : bg;
+      screen[j * pixelwidth] = color & 255;
+      screen[j * pixelwidth + 1] = (color >> 8) & 255;
+      screen[j * pixelwidth + 2] = (color >> 16) & 255;
+    }
+    screen += fb.pitch;
+  }
+}
+void VGAConsole::fb_draw_char16(uint32_t character, uint32_t x, uint32_t y,
+                                uint32_t fg, uint32_t bg) {
+
+  if (x >= fb.width || y >= fb.height)
+    return;
+
+  uint32_t w = FONT_W;
+  if (FONT_W > fb.width - x)
+    w = fb.width - x;
+
+  uint32_t h = FONT_H;
+  if (FONT_H > fb.height - y)
+    h = fb.height - y;
+  // because we use ascii font
+  if (character >= 128)
+    character = '?';
+
+  uint8_t *screen = fb.addr + y * fb.pitch + x * pixelwidth;
+
+  const uint8_t *c = (const uint8_t *)font8x8_basic[character];
+
+  for (uint32_t i = 0; i < h; i++) {
+    uint8_t bits = c[i];
+    for (uint32_t j = 0; j < w; j++) {
+      // the font is LSB
+      uint32_t color = (bits & (1 << j)) ? fg : bg;
+      *(volatile uint16_t *)(screen + j * pixelwidth) = (uint16_t)color;
+    }
+    screen += fb.pitch;
+  }
+}
+
+void VGAConsole::console_scroll(void) {
+  uint32_t line_bytes = FONT_H * fb.pitch;
+
+  memmove(fb.addr, fb.addr + line_bytes, (row - 1) * line_bytes);
+  switch (fb.bpp) {
+  case 32:
+    fb_fillrect32(0, (row - 1) * FONT_H, fb.width, FONT_H, bg_color);
+    break;
+  case 24:
+    fb_fillrect24(0, (row - 1) * FONT_H, fb.width, FONT_H, bg_color);
+    break;
+  case 16:
+    fb_fillrect16(0, (row - 1) * FONT_H, fb.width, FONT_H, bg_color);
+    break;
+  }
+}
+void VGAConsole::console_newline() {
+  cursor_x = 0;
+  cursor_y++;
+  if (cursor_y >= row) {
+    cursor_y = row - 1;
+    console_scroll();
+  }
+}
+void VGAConsole::fb_clear() {
+  switch (fb.bpp) {
+  case 32:
+    fb_fillrect32(0, 0, fb.width, FONT_H, bg_color);
+    break;
+  case 24:
+    fb_fillrect24(0, 0, fb.width, FONT_H, bg_color);
+    break;
+  case 16:
+    fb_fillrect16(0, 0, fb.width, FONT_H, bg_color);
+    break;
+  }
+}
+void VGAConsole::console_putchar(char c) {
+  // very simple and unoptimazed state machine for reading \033[1D \033[1D that
+  // console_device emits when a backspace is sent via the keyboard
+  // TODO: optimize and make it general
+  switch (escState) {
+  case 1:
+    if (c == '[')
+      escState = 2;
+    else
+      escState = 0;
+    return;
+  case 2:
+    if (c == '1')
+      escState = 3;
+    else
+      escState = 0;
+    return;
+  case 3:
+    if (c == 'D')
+      escState = 4;
+    else
+      escState = 0;
+    return;
+  case 4:
+    if (c == ' ')
+      escState = 5;
+    else
+      escState = 0;
+    return;
+  case 5:
+    if (c == '\e')
+      escState = 6;
+    else
+      escState = 0;
+    return;
+  case 6:
+    if (c == '[')
+      escState = 7;
+    else
+      escState = 0;
+    return;
+  case 7:
+    if (c == '1')
+      escState = 8;
+    else
+      escState = 0;
+    return;
+  case 8:
+    if (c == 'D')
+      c = '\b';
+    escState = 0;
+  }
+  switch (c) {
+  case '\b':
+  case '\x7f':
+    // move back one character (rubout previous character)
+    if (cursor_x == 0) {
+      if (cursor_y == 0) {
+        break;
+      } else {
+        cursor_y--;
+        cursor_x = column - 1;
+      }
+    } else {
+      cursor_x--;
+    }
+    switch (fb.bpp) {
+    case 32:
+      fb_draw_char32(' ', cursor_x * FONT_W, cursor_y * FONT_H, fg_color,
+                     bg_color);
+      break;
+    case 24:
+      fb_draw_char24(' ', cursor_x * FONT_W, cursor_y * FONT_H, fg_color,
+                     bg_color);
+      break;
+    case 16:
+      fb_draw_char16(' ', cursor_x * FONT_W, cursor_y * FONT_H, fg_color,
+                     bg_color);
+      break;
+    }
+
+    break;
+
+  case '\t':
+    // move to next column divisible by 8
+    cursor_x += 8 - (cursor_x % 8);
+    if (cursor_x >= column) {
+      console_newline();
+    }
+    break;
+
+  case '\f':
+    // clear screen
+    fb_clear();
+    cursor_y = 0;
+    cursor_x = 0;
+    break;
+
+  case '\r':
+    // back to the start of the current line
+    cursor_x = 0;
+    break;
+
+  case '\n':
+    // move down to next line, back to left side
+    console_newline();
+    break;
+
+  case '\e':
+    // escape character, change character attributes
+    escState = 1;
+    break;
+
+  default:
+    switch (fb.bpp) {
+    case 32:
+      fb_draw_char32((uint8_t)c, cursor_x * FONT_W, cursor_y * FONT_H, fg_color,
+                     bg_color);
+      break;
+    case 24:
+      fb_draw_char24((uint8_t)c, cursor_x * FONT_W, cursor_y * FONT_H, fg_color,
+                     bg_color);
+      break;
+    case 16:
+      fb_draw_char16((uint8_t)c, cursor_x * FONT_W, cursor_y * FONT_H, fg_color,
+                     bg_color);
+      break;
+    }
+    cursor_x++;
+    if (cursor_x >= column) {
+      console_newline();
+    }
+    break;
+  }
 }
 
 ssize_t VGAConsole::readBlock(void *buffer, size_t size, off_t where) {
@@ -166,34 +615,11 @@ ssize_t VGAConsole::writeBlock(const void *buffer, size_t size, off_t where) {
   Lock<KernelMutex> l(mutex);
   const char *buf = reinterpret_cast<const char *>(buffer);
   for (size_t i = 0; i < size; i++)
-    print(buf[i]);
+    console_putchar(buf[i]);
   return size;
 }
-static const char *translateExtended(uint8_t scanCode) {
-  for (const ExtKey &k : extKeys)
-    if (k.code == scanCode)
-      return k.seq;
-  return nullptr;
-}
-static uint8_t altGrChar(uint8_t scanCode, bool shift) {
-  switch (scanCode) {
-  case 0x0C:
-    return '`';
-  case 0x0D:
-    return '~';
-  case 0x1A:
-    return shift ? '{' : '[';
-  case 0x1B:
-    return shift ? '}' : ']';
-  case 0x27:
-    return '@';
-  case 0x28:
-    return '#';
-  }
-  return 0;
-}
-
 void VGAConsole::IRQKeyboardHandler() noexcept {
+
   uint8_t raw = inb(0x60);
   if (raw == 0xE0) { // Extended keyboard
     extended = true;
@@ -294,7 +720,7 @@ void VGAConsole::IRQKeyboardHandler() noexcept {
 }
 void VGAConsole::IRQwrite(const char *str) {
   while (*str)
-    print(*str++);
+    console_putchar(*str++);
 }
 
 int VGAConsole::ioctl(int cmd, void *arg) {
@@ -321,71 +747,4 @@ int VGAConsole::ioctl(int cmd, void *arg) {
   }
 }
 
-void VGAConsole::print(char s) {
-  switch (s) {
-  case '\n':
-    newLine();
-    break;
-  case '\r':
-    column = 0;
-    break;
-  case '\b':
-    if (column == 0) {
-      if (line == 0)
-        break;
-      line--;
-      column = WIDTH;
-    }
-    vga[line * WIDTH + (--column)] = ' ' | currenctColor;
-    break;
-  case '\t': {
-    if (column == WIDTH) {
-      newLine();
-    }
-    uint16_t tabLen = 4 - (column % 4);
-    while (tabLen != 0) {
-      vga[line * WIDTH + (column++)] = ' ' | currenctColor;
-    }
-    break;
-  }
-  default:
-    if (column == WIDTH) {
-      newLine();
-    }
-    vga[line * WIDTH + (column++)] = static_cast<uint8_t>(s) | currenctColor;
-    break;
-  }
-}
-
-void VGAConsole::scrollUp() {
-  for (uint16_t y = 1; y < HEIGHT; y++) {
-    for (uint16_t x = 0; x < WIDTH; x++) {
-      vga[(y - 1) * WIDTH + x] = vga[y * WIDTH + x];
-    }
-  }
-
-  for (uint16_t x = 0; x < WIDTH; x++) {
-    vga[(HEIGHT - 1) * WIDTH + x] = ' ' | currenctColor;
-  }
-}
-
-void VGAConsole::Reset() {
-  line = 0;
-  column = 0;
-  for (uint16_t y = 0; y < HEIGHT; y++) {
-    for (uint16_t x = 0; x < WIDTH; x++) {
-      vga[y * WIDTH + x] = ' ' | defaultColor;
-    }
-  }
-}
-
-void VGAConsole::newLine() {
-  if (line < HEIGHT - 1) {
-    line++;
-    column = 0;
-  } else {
-    scrollUp();
-    column = 0;
-  }
-}
 } // namespace miosix

@@ -25,6 +25,7 @@
  *   along with this program; if not, see <http://www.gnu.org/licenses/>   *
  ***************************************************************************/
 #include "arch/cpu/i686/interfaces-impl/mmu.h"
+#include "interfaces/bsp.h"
 #include "stdint.h"
 
 namespace miosix {
@@ -33,7 +34,8 @@ extern void IRQkernelBootEntryPoint();
 extern "C" void kernel_main(uint32_t magic, uint32_t multiboot_addr) {
 
   // Save multiboot_addr for the setup of the mmu
-  setMultibootInfo(multiboot_addr);
+  setMultibootInfoMMU(multiboot_addr);
+  setMultibootInfoBSP(multiboot_addr);
   miosix::IRQkernelBootEntryPoint();
 }
 } // namespace miosix

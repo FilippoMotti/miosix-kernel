@@ -49,7 +49,7 @@ namespace miosix {
 #define REC_PAGETABLE(i) ((uint32_t *)(0xFFC00000 + ((i) << 12)))
 #define PAGE_FLAG_OWNER (1 << 9)
 void IRQenableMPU();
-void setMultibootInfo(uint32_t addr);
+void setMultibootInfoMMU(uint32_t addr);
 bool map_page(uint32_t virtual_addr, uint32_t physical_addr, uint32_t flags);
 uint32_t unmap_page(uint32_t virtual_addr);
 uint32_t pmmAllocPageFrameContiguous(uint32_t count, uint32_t alignFrames,

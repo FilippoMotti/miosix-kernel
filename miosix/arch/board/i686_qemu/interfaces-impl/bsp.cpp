@@ -32,7 +32,6 @@
  ************************************************************************/
 
 #include "interfaces/bsp.h"
-#include "arch/drivers/serial/i686_ps2.h"
 #include "board_settings.h"
 #include "filesystem/console/console_device.h"
 #include "filesystem/file_access.h"
@@ -43,10 +42,15 @@
 #include "interfaces/serial.h"
 #include "interfaces_private/bsp_private.h"
 #include "miosix_settings.h"
+#include <cstdint>
 #include <cstdlib>
 #include <sys/ioctl.h>
 
 namespace miosix {
+
+static uint32_t multiboot_addr = 0xFFFFFFFF;
+
+void setMultibootInfoBSP(uint32_t addr) { multiboot_addr = addr; }
 
 //
 // Initialization
@@ -59,7 +63,8 @@ void IRQbspInit() {
   // I686Serial(defaultSerial, defaultSerialSpeed)));
 
   // Initialize vga for video output
-  IRQsetDefaultConsole(intrusive_ref_ptr<Device>(new VGAConsole()));
+  IRQsetDefaultConsole(
+      intrusive_ref_ptr<Device>(new VGAConsole(multiboot_addr)));
   asm volatile("cli" ::: "memory");
 }
 

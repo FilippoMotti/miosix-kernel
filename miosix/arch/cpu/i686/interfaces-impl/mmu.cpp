@@ -61,7 +61,7 @@ extern "C" uint32_t initial_page_dir[];
 extern "C" char _heap_end[];
 
 static uint32_t multiboot_addr = 0xFFFFFFFF;
-void setMultibootInfo(uint32_t addr) { multiboot_addr = addr; }
+void setMultibootInfoMMU(uint32_t addr) { multiboot_addr = addr; }
 
 // Find the first free frame in the bitmap and return the associated address
 uint32_t pmmAllocPageFrame() {

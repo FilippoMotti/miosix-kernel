@@ -23,17 +23,18 @@
  *                                                                         *
  *   You should have received a copy of the GNU General Public License     *
  *   along with this program; if not, see <http://www.gnu.org/licenses/>   *
- ***************************************************************************/ 
+ ***************************************************************************/
 
 /***********************************************************************
-* bsp_impl.h Part of the Miosix Embedded OS.
-* Board support package, this file initializes hardware.
-************************************************************************/
+ * bsp_impl.h Part of the Miosix Embedded OS.
+ * Board support package, this file initializes hardware.
+ ************************************************************************/
 
 #pragma once
 
-#include "miosix_settings.h"
 #include "interfaces/gpio.h"
+#include "miosix_settings.h"
+#include "stdint.h"
 
 namespace miosix {
 
@@ -44,6 +45,7 @@ namespace miosix {
 
 inline void ledOn() {}
 inline void ledOff() {}
+void setMultibootInfoBSP(uint32_t addr);
 
 /**
  * Polls the SD card sense GPIO
@@ -55,4 +57,4 @@ inline void ledOff() {}
 \}
 */
 
-} //namespace miosix
+} // namespace miosix

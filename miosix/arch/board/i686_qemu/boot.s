@@ -50,6 +50,16 @@ header_start:
     .long CHECKSUM
 
     .align 8
+    .short 5            # type = framebuffer
+    .short 0            # flags: bit 0
+    .long 20           # size
+    #width, height, bpp are put at 0, because we set the resolution in the grub.cfg file
+    #via set gfxmode=auto, so it uses the default resolution of the monitor
+    .long 0         # width
+    .long 0          # height
+    .long 0           # bpp
+
+    .align 8
     .short 0                        # Type = 0 (End tag)
     .short 0                        # Flags = 0
     .long 8                         # Size = 8 byte
