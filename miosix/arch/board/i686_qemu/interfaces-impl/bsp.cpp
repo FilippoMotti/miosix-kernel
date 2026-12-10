@@ -32,6 +32,7 @@
  ************************************************************************/
 
 #include "interfaces/bsp.h"
+#include "arch/cpu/i686/interfaces-impl/pci.h"
 #include "board_settings.h"
 #include "filesystem/console/console_device.h"
 #include "filesystem/file_access.h"
@@ -62,6 +63,8 @@ void IRQbspInit() {
   // IRQsetDefaultConsole(intrusive_ref_ptr<Device>( new
   // I686Serial(defaultSerial, defaultSerialSpeed)));
 
+  // Initialize PCI
+  checkAllBuses();
   // Initialize vga for video output
   IRQsetDefaultConsole(
       intrusive_ref_ptr<Device>(new VGAConsole(multiboot_addr)));

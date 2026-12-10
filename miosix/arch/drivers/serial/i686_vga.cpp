@@ -229,24 +229,6 @@ inline uint32_t VGAConsole::fb_color(uint8_t r, uint8_t g, uint8_t b) {
          ((uint32_t)(b >> (8 - fb.bsize)) << fb.bpos);
 }
 
-inline void VGAConsole::fb_putpixel(uint32_t x, uint32_t y, uint32_t color) {
-  uint8_t *pixel = fb.addr + y * fb.pitch + x * pixelwidth;
-  // switch based on how many bits per pixel is configured the vga
-  switch (fb.bpp) {
-  case 32:
-    *(volatile uint32_t *)pixel = color;
-    break;
-  case 24:
-    pixel[0] = color & 255;
-    pixel[1] = (color >> 8) & 255;
-    pixel[2] = (color >> 16) & 255;
-    break;
-  case 16:
-    *(volatile uint16_t *)pixel = color;
-    break;
-  }
-}
-
 void VGAConsole::fb_fillrect32(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                                uint32_t color) {
   if (x >= fb.width || y >= fb.height)

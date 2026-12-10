@@ -77,7 +77,6 @@ private:
   int videoSetup(uint32_t multiboot_addr);
   void console_putchar(char c);
   inline uint32_t fb_color(uint8_t r, uint8_t g, uint8_t b);
-  inline void fb_putpixel(uint32_t x, uint32_t y, uint32_t color);
   void fb_fillrect32(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                      uint32_t color);
   void fb_fillrect24(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
