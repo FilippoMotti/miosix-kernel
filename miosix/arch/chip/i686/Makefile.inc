@@ -31,7 +31,7 @@ $(CPU_INC)/interfaces-impl/pci.cpp				   \
 $(CPU_INC)/interfaces-impl/userspace.cpp			   \
 $(CPU_INC)/interfaces-impl/vga.cpp			   \
 arch/drivers/os_timer/i686_os_timer.cpp				  \
-arch/drivers/i686_ata.cpp				  \
+arch/drivers/i686_ide.cpp				  \
 arch/drivers/gpio/i686_gpio.cpp					 \
 arch/drivers/serial/i686_serial.cpp					 \
 arch/drivers/serial/i686_vga.cpp					 \
